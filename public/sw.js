@@ -1,4 +1,6 @@
 
+// Update deployment
+
 const CACHE_NAME = "ai-bac-v1";
 
 const FILES_TO_CACHE = [
