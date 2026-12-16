@@ -1,11 +1,22 @@
-<div align="center">
+# AI BAC — منظومة التحليل بالهرم المعكوس للبكالوريا المغربية
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+تطبيق ويب شخصي غير تجاري لمستخدم واحد، مبني بـ **React + TypeScript + Vite + Express + Firebase + Gemini API** لتطبيق فلسفة **الفهم الموجه بالغاية (Goal-Directed Understanding)** على دروس البكالوريا المغربية (الشعب العلمية).
 
-  <h1>Built with AI Studio</h2>
+## العمارة البرمجية (7 محركات + محرك التطور)
+- `src/engines/files` — استخراج الأسئلة والتصحيحات من PDF والصور بدفعات منظمة مع حفظ الصفحات.
+- `src/engines/nationals` — الهندسة العكسية للوطنيات (المرحلة 1).
+- `src/engines/exams` — تفكيك الفروض ومقارنتها بالوطني + خريطة الصياغات والتحويلات (المرحلتان 2 و3).
+- `src/engines/corrections` — استخراج دليل التنقيط الحرفي من التصحيحات الرسمية (المرحلة 4).
+- `src/engines/lessonMap` — خريطة الدرس ذات الطبقات الأربع وخطة الدراسة الموجهة (المرحلة 5).
+- `src/engines/training` — غرفة التدريب، الاختبار الأعمى بمدقق جودة ثانٍ، قراءة خط اليد وتأكيدها، وحلقة الأخطاء بالتباعد الزمني (المراحل 6–8).
+- `src/engines/progress` — حساب الإتقان والزمن والأولوية اليومية من البيانات الحقيقية فقط.
+- `src/engines/evolution` — التطور الذاتي المضبوط بمقترحات صريحة قابلة للموافقة والرفض وسجل نسخ البرومبتات.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## نقل المشروع والبيانات إلى حساب آخر (Portability)
+1. **نقل البيانات (بدون برمجة)**:
+   - افتح صفحة **الإعدادات** في التطبيق واضغط **«نسخة احتياطية (تصدير JSON)»** لتحميل كامل مجموعاتك.
+   - سجّل الدخول في الحساب الجديد واضغط **«استيراد نسخة احتياطية JSON»** لإعادة بناء كل الدروس والملفات والأسئلة والخرائط والمحاولات.
+2. **نقل المشروع إلى حساب Firebase و AI Studio جديد**:
+   - أنشئ مشروعاً جديداً في Firebase (مع تفعيل Firestore وStorage وGoogle Sign-In).
+   - حدّث ملف `firebase-applet-config.json` بإعدادات المشروع الجديد، وانشر قواعد `firestore.rules`.
+   - أضف مفتاح `GEMINI_API_KEY` في **Settings > Secrets** في AI Studio ثم شغّل `npm install && npm run build && npm start`.

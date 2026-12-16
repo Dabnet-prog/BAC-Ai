@@ -1,0 +1,693 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && ownerId == request.auth.uid;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isListMax(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    function isValidEvidenceType(val) {
+      return val in ['ظهر فعلاً', 'استنتاج', 'احتمال'];
+    }
+
+    function isValidConfidence(val) {
+      return val in ['عالية', 'متوسطة', 'منخفضة'];
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'email', 'stream', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'stream', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.displayName, 120)
+        && isNonEmptyStr(data.email, 200)
+        && isNonEmptyStr(data.stream, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFileRecord(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'type', 'subject', 'year', 'session', 'status', 'pageCount', 'processedPages', 'storagePath', 'pageUrls', 'warnings', 'deletedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'type', 'subject', 'year', 'session', 'status', 'pageCount', 'processedPages', 'storagePath', 'pageUrls', 'warnings', 'deletedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.name, 250)
+        && data.type in ['وطني', 'فرض', 'تمرين', 'تصحيح', 'درس']
+        && isNonEmptyStr(data.subject, 80)
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.session in ['عادية', 'استدراكية', 'غير محدد']
+        && data.status in ['مرفوع', 'قيد المعالجة', 'مكتمل', 'فيه تنبيهات', 'فشل']
+        && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 200
+        && data.processedPages is int && data.processedPages >= 0 && data.processedPages <= 200
+        && isStr(data.storagePath, 500)
+        && isListMax(data.pageUrls, 60)
+        && (data.pageUrls.size() == 0 || isStr(data.pageUrls[0], 1000))
+        && isListMax(data.warnings, 50)
+        && (data.warnings.size() == 0 || isStr(data.warnings[0], 400))
+        && data.deletedAt is int && data.deletedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data) {
+      return data.keys().hasAll(['ownerId', 'subject', 'name', 'order', 'competencies', 'stages', 'masteredAt', 'notes', 'deletedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subject', 'name', 'order', 'competencies', 'stages', 'masteredAt', 'notes', 'deletedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.subject, 80)
+        && isNonEmptyStr(data.name, 200)
+        && data.order is int && data.order >= 0 && data.order <= 500
+        && isListMax(data.competencies, 40)
+        && (data.competencies.size() == 0 || isStr(data.competencies[0], 300))
+        && data.stages is map
+        && data.stages.keys().hasAll(['stage1', 'stage2', 'stage3', 'stage4', 'stage5', 'stage6', 'stage7', 'stage8'])
+        && data.stages.keys().hasOnly(['stage1', 'stage2', 'stage3', 'stage4', 'stage5', 'stage6', 'stage7', 'stage8'])
+        && data.masteredAt is int && data.masteredAt >= 0
+        && isStr(data.notes, 4000)
+        && data.deletedAt is int && data.deletedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['ownerId', 'kind', 'subject', 'year', 'session', 'sourceFileId', 'lessonIds', 'totalPoints', 'duration', 'deletedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'kind', 'subject', 'year', 'session', 'sourceFileId', 'lessonIds', 'totalPoints', 'duration', 'deletedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.kind in ['وطني', 'فرض', 'تمرين', 'مولد']
+        && isNonEmptyStr(data.subject, 80)
+        && data.year is int && data.year >= 1990 && data.year <= 2100
+        && data.session in ['عادية', 'استدراكية', 'غير محدد']
+        && isValidId(data.sourceFileId)
+        && isListMax(data.lessonIds, 30)
+        && (data.lessonIds.size() == 0 || isValidId(data.lessonIds[0]))
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 100
+        && data.duration is int && data.duration >= 0 && data.duration <= 600
+        && data.deletedAt is int && data.deletedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['ownerId', 'examId', 'exerciseNo', 'subNo', 'originalText', 'latex', 'figuresDescription', 'points', 'lessonId', 'skill', 'difficulty', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'confirmed', 'readable', 'evidenceType', 'confidence', 'engineVersion', 'deletedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'examId', 'exerciseNo', 'subNo', 'originalText', 'latex', 'figuresDescription', 'points', 'lessonId', 'skill', 'difficulty', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'confirmed', 'readable', 'evidenceType', 'confidence', 'engineVersion', 'deletedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.examId)
+        && isNonEmptyStr(data.exerciseNo, 40)
+        && isNonEmptyStr(data.subNo, 40)
+        && isNonEmptyStr(data.originalText, 8000)
+        && isListMax(data.latex, 30)
+        && (data.latex.size() == 0 || isStr(data.latex[0], 1000))
+        && isListMax(data.figuresDescription, 20)
+        && (data.figuresDescription.size() == 0 || isStr(data.figuresDescription[0], 1000))
+        && data.points is number && data.points >= 0 && data.points <= 40
+        && isValidId(data.lessonId)
+        && isStr(data.skill, 240)
+        && data.difficulty in ['أساسي', 'متوسط', 'متقدم']
+        && isNonEmptyStr(data.sourceFile, 250)
+        && data.sourceYear is int && data.sourceYear >= 1990 && data.sourceYear <= 2100
+        && isNonEmptyStr(data.sourceSession, 40)
+        && data.sourcePage is int && data.sourcePage >= 1 && data.sourcePage <= 200
+        && data.confirmed is bool
+        && data.readable is bool
+        && isValidEvidenceType(data.evidenceType)
+        && isValidConfidence(data.confidence)
+        && isNonEmptyStr(data.engineVersion, 40)
+        && data.deletedAt is int && data.deletedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSolution(data) {
+      return data.keys().hasAll(['ownerId', 'questionId', 'officialText', 'pointsBreakdown', 'acceptedMethods', 'lostPointsErrors', 'modelAnswer', 'linkConfidence', 'linkReason', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'evidenceType', 'confidence', 'engineVersion', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'questionId', 'officialText', 'pointsBreakdown', 'acceptedMethods', 'lostPointsErrors', 'modelAnswer', 'linkConfidence', 'linkReason', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'evidenceType', 'confidence', 'engineVersion', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.questionId)
+        && isStr(data.officialText, 8000)
+        && isListMax(data.pointsBreakdown, 30)
+        && (data.pointsBreakdown.size() == 0 || data.pointsBreakdown[0] is map)
+        && isListMax(data.acceptedMethods, 15)
+        && (data.acceptedMethods.size() == 0 || isStr(data.acceptedMethods[0], 600))
+        && isListMax(data.lostPointsErrors, 20)
+        && (data.lostPointsErrors.size() == 0 || isStr(data.lostPointsErrors[0], 600))
+        && isStr(data.modelAnswer, 8000)
+        && data.linkConfidence in ['مؤكد', 'محتمل', 'غير مؤكد']
+        && isStr(data.linkReason, 500)
+        && isNonEmptyStr(data.sourceFile, 250)
+        && data.sourceYear is int && data.sourceYear >= 1990 && data.sourceYear <= 2100
+        && isNonEmptyStr(data.sourceSession, 40)
+        && data.sourcePage is int && data.sourcePage >= 1 && data.sourcePage <= 200
+        && isValidEvidenceType(data.evidenceType)
+        && isValidConfidence(data.confidence)
+        && isNonEmptyStr(data.engineVersion, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysis(data) {
+      return data.keys().hasAll(['ownerId', 'engine', 'lessonId', 'kind', 'content', 'evidenceType', 'confidence', 'references', 'inputHash', 'promptVersion', 'engineVersion', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'engine', 'lessonId', 'kind', 'content', 'evidenceType', 'confidence', 'references', 'inputHash', 'promptVersion', 'engineVersion', 'sourceFile', 'sourceYear', 'sourceSession', 'sourcePage', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.engine in ['nationals', 'exams', 'variations', 'corrections']
+        && isValidId(data.lessonId)
+        && isNonEmptyStr(data.kind, 80)
+        && data.content is map
+        && isValidEvidenceType(data.evidenceType)
+        && isValidConfidence(data.confidence)
+        && isListMax(data.references, 80)
+        && (data.references.size() == 0 || data.references[0] is map)
+        && isNonEmptyStr(data.inputHash, 128)
+        && isNonEmptyStr(data.promptVersion, 40)
+        && isNonEmptyStr(data.engineVersion, 40)
+        && isNonEmptyStr(data.sourceFile, 250)
+        && data.sourceYear is int && data.sourceYear >= 1990 && data.sourceYear <= 2100
+        && isNonEmptyStr(data.sourceSession, 40)
+        && data.sourcePage is int && data.sourcePage >= 1 && data.sourcePage <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonMap(data) {
+      return data.keys().hasAll(['ownerId', 'lessonId', 'layers', 'scoringGuideId', 'studySection', 'readCardIds', 'version', 'inputHash', 'promptVersion', 'engineVersion', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'lessonId', 'layers', 'scoringGuideId', 'studySection', 'readCardIds', 'version', 'inputHash', 'promptVersion', 'engineVersion', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.lessonId)
+        && data.layers is map
+        && data.layers.keys().hasAll(['constant', 'variable', 'probable', 'uncovered'])
+        && isStr(data.scoringGuideId, 128)
+        && data.studySection is map
+        && isListMax(data.readCardIds, 100)
+        && (data.readCardIds.size() == 0 || isStr(data.readCardIds[0], 128))
+        && data.version is int && data.version >= 1
+        && isNonEmptyStr(data.inputHash, 128)
+        && isNonEmptyStr(data.promptVersion, 40)
+        && isNonEmptyStr(data.engineVersion, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll(['ownerId', 'lessonId', 'mode', 'questionRef', 'questionKind', 'promptText', 'answer', 'score', 'maxScore', 'timeSpent', 'usedHint', 'errorTypes', 'errorReason', 'gradingDetails', 'consecutiveSuccesses', 'nextReviewAt', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'lessonId', 'mode', 'questionRef', 'questionKind', 'promptText', 'answer', 'score', 'maxScore', 'timeSpent', 'usedHint', 'errorTypes', 'errorReason', 'gradingDetails', 'consecutiveSuccesses', 'nextReviewAt', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.lessonId)
+        && data.mode in ['تدريب', 'أعمى', 'امتحان كامل']
+        && isNonEmptyStr(data.questionRef, 200)
+        && data.questionKind in ['حقيقي', 'مولد']
+        && isNonEmptyStr(data.promptText, 8000)
+        && isStr(data.answer, 10000)
+        && data.score is number && data.score >= 0 && data.score <= 40
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 40
+        && data.timeSpent is int && data.timeSpent >= 0 && data.timeSpent <= 36000
+        && data.usedHint is bool
+        && isListMax(data.errorTypes, 10)
+        && (data.errorTypes.size() == 0 || isStr(data.errorTypes[0], 100))
+        && isStr(data.errorReason, 1000)
+        && data.gradingDetails is map
+        && data.consecutiveSuccesses is int && data.consecutiveSuccesses >= 0 && data.consecutiveSuccesses <= 10
+        && data.nextReviewAt is int && data.nextReviewAt >= 0
+        && data.status in ['مفتوح', 'مغلق']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['ownerId', 'lessonId', 'stage', 'accuracy', 'avgTime', 'mastery', 'openErrors', 'nextReviewAt', 'xp', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'lessonId', 'stage', 'accuracy', 'avgTime', 'mastery', 'openErrors', 'nextReviewAt', 'xp', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.lessonId)
+        && data.stage is int && data.stage >= 1 && data.stage <= 8
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 1
+        && data.avgTime is number && data.avgTime >= 0
+        && data.mastery is number && data.mastery >= 0 && data.mastery <= 1
+        && data.openErrors is int && data.openErrors >= 0
+        && data.nextReviewAt is int && data.nextReviewAt >= 0
+        && data.xp is int && data.xp >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRealResult(data) {
+      return data.keys().hasAll(['ownerId', 'subject', 'date', 'kind', 'score20', 'lessonIds', 'perExercisePoints', 'timeSpent', 'lostPointsErrorTypes', 'uncoveredCompetencyNote', 'sheetFileId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'subject', 'date', 'kind', 'score20', 'lessonIds', 'perExercisePoints', 'timeSpent', 'lostPointsErrorTypes', 'uncoveredCompetencyNote', 'sheetFileId', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.subject, 80)
+        && isNonEmptyStr(data.date, 40)
+        && data.kind in ['فرض', 'وطني', 'تجريبي']
+        && data.score20 is number && data.score20 >= 0 && data.score20 <= 20
+        && isListMax(data.lessonIds, 30)
+        && (data.lessonIds.size() == 0 || isStr(data.lessonIds[0], 128))
+        && isListMax(data.perExercisePoints, 15)
+        && (data.perExercisePoints.size() == 0 || data.perExercisePoints[0] is map)
+        && data.timeSpent is int && data.timeSpent >= 0 && data.timeSpent <= 36000
+        && isListMax(data.lostPointsErrorTypes, 15)
+        && (data.lostPointsErrorTypes.size() == 0 || isStr(data.lostPointsErrorTypes[0], 100))
+        && isStr(data.uncoveredCompetencyNote, 2000)
+        && isStr(data.sheetFileId, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['ownerId', 'analysisId', 'rating', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'analysisId', 'rating', 'reason', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.analysisId)
+        && data.rating in ['مفيد', 'غير دقيق', 'ناقص']
+        && isStr(data.reason, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEvolutionProposal(data) {
+      return data.keys().hasAll(['ownerId', 'targetEngine', 'observation', 'evidence', 'proposedChange', 'expectedImpact', 'confidenceLevel', 'dataPointsCount', 'status', 'impactBefore', 'impactAfter', 'appliedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'targetEngine', 'observation', 'evidence', 'proposedChange', 'expectedImpact', 'confidenceLevel', 'dataPointsCount', 'status', 'impactBefore', 'impactAfter', 'appliedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.targetEngine, 60)
+        && isNonEmptyStr(data.observation, 1500)
+        && isNonEmptyStr(data.evidence, 2000)
+        && isNonEmptyStr(data.proposedChange, 2000)
+        && isNonEmptyStr(data.expectedImpact, 1000)
+        && data.confidenceLevel in ['عالية', 'ثقة منخفضة']
+        && data.dataPointsCount is int && data.dataPointsCount >= 0
+        && data.status in ['معلق', 'مطبق', 'مرفوض']
+        && isStr(data.impactBefore, 500)
+        && isStr(data.impactAfter, 500)
+        && data.appliedAt is int && data.appliedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromptVersion(data) {
+      return data.keys().hasAll(['ownerId', 'engine', 'version', 'text', 'reason', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'engine', 'version', 'text', 'reason', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.engine, 60)
+        && isNonEmptyStr(data.version, 40)
+        && isNonEmptyStr(data.text, 12000)
+        && isStr(data.reason, 500)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['ownerId', 'nationalExamDate', 'masteryThreshold', 'minPracticeAttempts', 'timeFactor', 'models', 'theme', 'dailyGoalMinutes', 'ignoredRealResultPrompts', 'notificationsPrefs', 'curriculumSubjects', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'nationalExamDate', 'masteryThreshold', 'minPracticeAttempts', 'timeFactor', 'models', 'theme', 'dailyGoalMinutes', 'ignoredRealResultPrompts', 'notificationsPrefs', 'curriculumSubjects', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isStr(data.nationalExamDate, 40)
+        && data.masteryThreshold is number && data.masteryThreshold >= 0.5 && data.masteryThreshold <= 1
+        && data.minPracticeAttempts is int && data.minPracticeAttempts >= 1 && data.minPracticeAttempts <= 50
+        && data.timeFactor is number && data.timeFactor >= 0.5 && data.timeFactor <= 3
+        && data.models is map
+        && data.theme in ['light', 'dark', 'system']
+        && data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 10 && data.dailyGoalMinutes <= 720
+        && data.ignoredRealResultPrompts is int && data.ignoredRealResultPrompts >= 0
+        && data.notificationsPrefs is map
+        && isListMax(data.curriculumSubjects, 15)
+        && (data.curriculumSubjects.size() == 0 || data.curriculumSubjects[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApiLog(data) {
+      return data.keys().hasAll(['ownerId', 'engine', 'model', 'promptVersion', 'engineVersion', 'durationMs', 'success', 'cached', 'inputSize', 'errorMessage', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'engine', 'model', 'promptVersion', 'engineVersion', 'durationMs', 'success', 'cached', 'inputSize', 'errorMessage', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNonEmptyStr(data.engine, 60)
+        && isNonEmptyStr(data.model, 80)
+        && isNonEmptyStr(data.promptVersion, 40)
+        && isNonEmptyStr(data.engineVersion, 40)
+        && data.durationMs is int && data.durationMs >= 0
+        && data.success is bool
+        && data.cached is bool
+        && data.inputSize is int && data.inputSize >= 0
+        && isStr(data.errorMessage, 500)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && isSignedIn();
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && userId == request.auth.uid;
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'stream', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /files/{fileId} {
+      allow get: if isValidId(fileId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(fileId)
+        && isSignedIn()
+        && isValidFileRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(fileId)
+        && isOwner(existing().ownerId)
+        && isValidFileRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'processedPages', 'pageUrls', 'warnings', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'subject', 'year', 'session', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(fileId) && isOwner(existing().ownerId) && existing().deletedAt > 0;
+    }
+
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(lessonId)
+        && isSignedIn()
+        && isValidLesson(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(lessonId)
+        && isOwner(existing().ownerId)
+        && isValidLesson(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['stages', 'masteredAt', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subject', 'order', 'competencies', 'notes', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(lessonId) && isOwner(existing().ownerId) && existing().deletedAt > 0;
+    }
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(examId)
+        && isSignedIn()
+        && isValidExam(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId)
+        && isOwner(existing().ownerId)
+        && isValidExam(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['lessonIds', 'totalPoints', 'duration', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(examId) && isOwner(existing().ownerId) && existing().deletedAt > 0;
+    }
+
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(questionId)
+        && isSignedIn()
+        && isValidQuestion(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/exams/$(incoming().examId))
+        && getAfter(/databases/$(database)/documents/exams/$(incoming().examId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(questionId)
+        && isOwner(existing().ownerId)
+        && isValidQuestion(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['confirmed', 'readable', 'lessonId', 'skill', 'points', 'difficulty', 'exerciseNo', 'subNo', 'latex', 'figuresDescription', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(questionId) && isOwner(existing().ownerId) && existing().deletedAt > 0;
+    }
+
+    match /solutions/{solutionId} {
+      allow get: if isValidId(solutionId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(solutionId)
+        && isSignedIn()
+        && isValidSolution(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().questionId == 'unlinked' || (existsAfter(/databases/$(database)/documents/questions/$(incoming().questionId)) && getAfter(/databases/$(database)/documents/questions/$(incoming().questionId)).data.ownerId == request.auth.uid));
+      allow update: if isValidId(solutionId)
+        && isOwner(existing().ownerId)
+        && isValidSolution(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['questionId', 'linkConfidence', 'linkReason', 'pointsBreakdown', 'acceptedMethods', 'lostPointsErrors', 'modelAnswer', 'updatedAt']);
+      allow delete: if isValidId(solutionId) && isOwner(existing().ownerId);
+    }
+
+    match /analyses/{analysisId} {
+      allow get: if isValidId(analysisId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(analysisId)
+        && isSignedIn()
+        && isValidAnalysis(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && getAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(analysisId)
+        && isOwner(existing().ownerId)
+        && isValidAnalysis(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'evidenceType', 'confidence', 'references', 'inputHash', 'promptVersion', 'engineVersion', 'updatedAt']);
+      allow delete: if isValidId(analysisId) && isOwner(existing().ownerId);
+    }
+
+    match /lessonMaps/{mapId} {
+      allow get: if isValidId(mapId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(mapId)
+        && isSignedIn()
+        && isValidLessonMap(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && getAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(mapId)
+        && isOwner(existing().ownerId)
+        && isValidLessonMap(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['readCardIds', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['layers', 'scoringGuideId', 'studySection', 'version', 'inputHash', 'promptVersion', 'engineVersion', 'updatedAt'])
+        );
+      allow delete: if isValidId(mapId) && isOwner(existing().ownerId);
+    }
+
+    match /attempts/{attemptId} {
+      allow get: if isValidId(attemptId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(attemptId)
+        && isSignedIn()
+        && isValidAttempt(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && getAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(attemptId)
+        && isOwner(existing().ownerId)
+        && existing().status != 'مغلق'
+        && isValidAttempt(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['consecutiveSuccesses', 'nextReviewAt', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /progress/{progressId} {
+      allow get: if isValidId(progressId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(progressId)
+        && isSignedIn()
+        && isValidProgress(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId))
+        && getAfter(/databases/$(database)/documents/lessons/$(incoming().lessonId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(progressId)
+        && isOwner(existing().ownerId)
+        && isValidProgress(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'accuracy', 'avgTime', 'mastery', 'openErrors', 'nextReviewAt', 'xp', 'updatedAt']);
+      allow delete: if isValidId(progressId) && isOwner(existing().ownerId);
+    }
+
+    match /realResults/{resultId} {
+      allow get: if isValidId(resultId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(resultId)
+        && isSignedIn()
+        && isValidRealResult(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(resultId)
+        && isOwner(existing().ownerId)
+        && isValidRealResult(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['score20', 'perExercisePoints', 'timeSpent', 'lostPointsErrorTypes', 'uncoveredCompetencyNote', 'updatedAt']);
+      allow delete: if isValidId(resultId) && isOwner(existing().ownerId);
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(feedbackId)
+        && isSignedIn()
+        && isValidFeedback(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/analyses/$(incoming().analysisId))
+        && getAfter(/databases/$(database)/documents/analyses/$(incoming().analysisId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /evolutionProposals/{proposalId} {
+      allow get: if isValidId(proposalId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(proposalId)
+        && isSignedIn()
+        && isValidEvolutionProposal(incoming())
+        && incoming().status == 'معلق'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(proposalId)
+        && isOwner(existing().ownerId)
+        && existing().status == 'معلق'
+        && isValidEvolutionProposal(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['مطبق', 'مرفوض']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'impactAfter', 'appliedAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /promptVersions/{versionId} {
+      allow get: if isValidId(versionId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(versionId)
+        && isSignedIn()
+        && isValidPromptVersion(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(versionId)
+        && isOwner(existing().ownerId)
+        && isValidPromptVersion(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn() && (settingId == request.auth.uid || (resource != null && existing().ownerId == request.auth.uid));
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(settingId)
+        && isSignedIn()
+        && settingId == request.auth.uid
+        && isValidUserSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isOwner(existing().ownerId)
+        && isValidUserSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nationalExamDate', 'masteryThreshold', 'minPracticeAttempts', 'timeFactor', 'models', 'theme', 'dailyGoalMinutes', 'ignoredRealResultPrompts', 'notificationsPrefs', 'curriculumSubjects', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /apiLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(logId)
+        && isSignedIn()
+        && isValidApiLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

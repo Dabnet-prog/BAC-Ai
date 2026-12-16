@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Single student profile record for AI BAC.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "stream": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "email", "stream", "createdAt", "updatedAt"]
+    },
+    "FileRecord": {
+      "title": "FileRecord",
+      "description": "Uploaded exam, assignment, exercise, correction, or lesson file.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 250 },
+        "type": { "type": "string", "enum": ["وطني", "فرض", "تمرين", "تصحيح", "درس"] },
+        "subject": { "type": "string", "maxLength": 80 },
+        "year": { "type": "integer" },
+        "session": { "type": "string", "enum": ["عادية", "استدراكية", "غير محدد"] },
+        "status": { "type": "string", "enum": ["مرفوع", "قيد المعالجة", "مكتمل", "فيه تنبيهات", "فشل"] },
+        "pageCount": { "type": "integer" },
+        "processedPages": { "type": "integer" },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "pageUrls": { "type": "array", "description": "Page image references or storage keys (max 60 pages)." },
+        "warnings": { "type": "array", "description": "Extraction or linking warnings (max 50)." },
+        "deletedAt": { "type": "integer", "description": "Epoch ms when moved to 30-day trash, or 0 when active." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "type", "subject", "year", "session", "status", "pageCount", "processedPages", "storagePath", "pageUrls", "warnings", "deletedAt", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Official curriculum lesson with 8-stage reverse-pyramid status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 200 },
+        "order": { "type": "integer" },
+        "competencies": { "type": "array", "description": "Official competencies for this lesson (max 40)." },
+        "stages": { "type": "object", "description": "Map of stage1..stage8 statuses." },
+        "masteredAt": { "type": "integer", "description": "Epoch ms when mastered, or 0." },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "deletedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subject", "name", "order", "competencies", "stages", "masteredAt", "notes", "deletedAt", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Structured exam record extracted from a file or generated for blind testing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["وطني", "فرض", "تمرين", "موَّلد"] },
+        "subject": { "type": "string", "maxLength": 80 },
+        "year": { "type": "integer" },
+        "session": { "type": "string", "enum": ["عادية", "استدراكية", "غير محدد"] },
+        "sourceFileId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonIds": { "type": "array", "description": "Linked lesson IDs (max 30)." },
+        "totalPoints": { "type": "number" },
+        "duration": { "type": "integer" },
+        "deletedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "subject", "year", "session", "sourceFileId", "lessonIds", "totalPoints", "duration", "deletedAt", "createdAt", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Verbatim extracted or generated exam question with source provenance.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exerciseNo": { "type": "string", "maxLength": 40 },
+        "subNo": { "type": "string", "maxLength": 40 },
+        "originalText": { "type": "string", "maxLength": 8000 },
+        "latex": { "type": "array", "description": "Extracted LaTeX blocks (max 30)." },
+        "figuresDescription": { "type": "array", "description": "Textual description of curves/circuits/tables (max 20)." },
+        "points": { "type": "number" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skill": { "type": "string", "maxLength": 240 },
+        "difficulty": { "type": "string", "enum": ["أساسي", "متوسط", "متقدم"] },
+        "sourceFile": { "type": "string", "maxLength": 250 },
+        "sourceYear": { "type": "integer" },
+        "sourceSession": { "type": "string", "maxLength": 40 },
+        "sourcePage": { "type": "integer" },
+        "confirmed": { "type": "boolean" },
+        "readable": { "type": "boolean" },
+        "evidenceType": { "type": "string", "enum": ["ظهر فعلاً", "استنتاج", "احتمال"] },
+        "confidence": { "type": "string", "enum": ["عالية", "متوسطة", "منخفضة"] },
+        "engineVersion": { "type": "string", "maxLength": 40 },
+        "deletedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "examId", "exerciseNo", "subNo", "originalText", "latex", "figuresDescription", "points", "lessonId", "skill", "difficulty", "sourceFile", "sourceYear", "sourceSession", "sourcePage", "confirmed", "readable", "evidenceType", "confidence", "engineVersion", "deletedAt", "createdAt", "updatedAt"]
+    },
+    "Solution": {
+      "title": "Solution",
+      "description": "Official correction linked to a question with points breakdown.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officialText": { "type": "string", "maxLength": 8000 },
+        "pointsBreakdown": { "type": "array", "description": "Step-by-step grading points (max 30)." },
+        "acceptedMethods": { "type": "array", "description": "Accepted alternative methods (max 15)." },
+        "lostPointsErrors": { "type": "array", "description": "Common point-losing errors (max 20)." },
+        "modelAnswer": { "type": "string", "maxLength": 8000 },
+        "linkConfidence": { "type": "string", "enum": ["مؤكد", "محتمل", "غير مؤكد"] },
+        "linkReason": { "type": "string", "maxLength": 500 },
+        "sourceFile": { "type": "string", "maxLength": 250 },
+        "sourceYear": { "type": "integer" },
+        "sourceSession": { "type": "string", "maxLength": 40 },
+        "sourcePage": { "type": "integer" },
+        "evidenceType": { "type": "string", "enum": ["ظهر فعلاً", "استنتاج", "احتمال"] },
+        "confidence": { "type": "string", "enum": ["عالية", "متوسطة", "منخفضة"] },
+        "engineVersion": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "questionId", "officialText", "pointsBreakdown", "acceptedMethods", "lostPointsErrors", "modelAnswer", "linkConfidence", "linkReason", "sourceFile", "sourceYear", "sourceSession", "sourcePage", "evidenceType", "confidence", "engineVersion", "createdAt", "updatedAt"]
+    },
+    "Analysis": {
+      "title": "Analysis",
+      "description": "Structured output produced by Engines 2, 3, or 4 for a lesson.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "engine": { "type": "string", "enum": ["nationals", "exams", "variations", "corrections"] },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "maxLength": 80 },
+        "content": { "type": "object", "description": "Validated structured analysis payload." },
+        "evidenceType": { "type": "string", "enum": ["ظهر فعلاً", "استنتاج", "احتمال"] },
+        "confidence": { "type": "string", "enum": ["عالية", "متوسطة", "منخفضة"] },
+        "references": { "type": "array", "description": "Referenced question IDs and pages (max 80)." },
+        "inputHash": { "type": "string", "maxLength": 128 },
+        "promptVersion": { "type": "string", "maxLength": 40 },
+        "engineVersion": { "type": "string", "maxLength": 40 },
+        "sourceFile": { "type": "string", "maxLength": 250 },
+        "sourceYear": { "type": "integer" },
+        "sourceSession": { "type": "string", "maxLength": 40 },
+        "sourcePage": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "engine", "lessonId", "kind", "content", "evidenceType", "confidence", "references", "inputHash", "promptVersion", "engineVersion", "sourceFile", "sourceYear", "sourceSession", "sourcePage", "createdAt", "updatedAt"]
+    },
+    "LessonMap": {
+      "title": "LessonMap",
+      "description": "Four-layer Lesson Map (Stage 5) with scoring guide and targeted study plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "layers": { "type": "object", "description": "constant, variable, probable, uncovered layers." },
+        "scoringGuideId": { "type": "string", "maxLength": 128 },
+        "studySection": { "type": "object", "description": "Laws, concepts, derivations, conditions, limits, and guided study order." },
+        "readCardIds": { "type": "array", "description": "Cards marked understood by the student (max 100)." },
+        "version": { "type": "integer" },
+        "inputHash": { "type": "string", "maxLength": 128 },
+        "promptVersion": { "type": "string", "maxLength": 40 },
+        "engineVersion": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "lessonId", "layers", "scoringGuideId", "studySection", "readCardIds", "version", "inputHash", "promptVersion", "engineVersion", "createdAt", "updatedAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Student training, blind test, or full exam attempt with rubric grading.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["تدريب", "أعمى", "امتحان كامل"] },
+        "questionRef": { "type": "string", "maxLength": 200 },
+        "questionKind": { "type": "string", "enum": ["حقيقي", "موَّلد"] },
+        "promptText": { "type": "string", "maxLength": 8000 },
+        "answer": { "type": "string", "maxLength": 10000 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "timeSpent": { "type": "integer" },
+        "usedHint": { "type": "boolean" },
+        "errorTypes": { "type": "array", "description": "Classified error categories (max 10)." },
+        "errorReason": { "type": "string", "maxLength": 1000 },
+        "gradingDetails": { "type": "object" },
+        "consecutiveSuccesses": { "type": "integer" },
+        "nextReviewAt": { "type": "integer" },
+        "status": { "type": "string", "enum": ["مفتوح", "مغلق"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "lessonId", "mode", "questionRef", "questionKind", "promptText", "answer", "score", "maxScore", "timeSpent", "usedHint", "errorTypes", "errorReason", "gradingDetails", "consecutiveSuccesses", "nextReviewAt", "status", "createdAt", "updatedAt"]
+    },
+    "Progress": {
+      "title": "Progress",
+      "description": "Aggregated mastery and telemetry per lesson.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stage": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "avgTime": { "type": "number" },
+        "mastery": { "type": "number" },
+        "openErrors": { "type": "integer" },
+        "nextReviewAt": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "lessonId", "stage", "accuracy", "avgTime", "mastery", "openErrors", "nextReviewAt", "xp", "createdAt", "updatedAt"]
+    },
+    "RealResult": {
+      "title": "RealResult",
+      "description": "Actual exam or class assignment result logged by the student.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["فرض", "وطني", "تجريبي"] },
+        "score20": { "type": "number" },
+        "lessonIds": { "type": "array", "description": "Included lesson IDs (max 30)." },
+        "perExercisePoints": { "type": "array", "description": "Points per exercise (max 15)." },
+        "timeSpent": { "type": "integer" },
+        "lostPointsErrorTypes": { "type": "array", "description": "Error types causing lost points (max 15)." },
+        "uncoveredCompetencyNote": { "type": "string", "maxLength": 2000 },
+        "sheetFileId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subject", "date", "kind", "score20", "lessonIds", "perExercisePoints", "timeSpent", "lostPointsErrorTypes", "uncoveredCompetencyNote", "sheetFileId", "createdAt", "updatedAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Student quality rating on an AI analysis report.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "analysisId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rating": { "type": "string", "enum": ["مفيد", "غير دقيق", "ناقص"] },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "analysisId", "rating", "reason", "createdAt"]
+    },
+    "EvolutionProposal": {
+      "title": "EvolutionProposal",
+      "description": "Self-evolution proposal requiring explicit student approval.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetEngine": { "type": "string", "maxLength": 60 },
+        "observation": { "type": "string", "maxLength": 1500 },
+        "evidence": { "type": "string", "maxLength": 2000 },
+        "proposedChange": { "type": "string", "maxLength": 2000 },
+        "expectedImpact": { "type": "string", "maxLength": 1000 },
+        "confidenceLevel": { "type": "string", "enum": ["عالية", "ثقة منخفضة"] },
+        "dataPointsCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["معلق", "مطبق", "مرفوض"] },
+        "impactBefore": { "type": "string", "maxLength": 500 },
+        "impactAfter": { "type": "string", "maxLength": 500 },
+        "appliedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "targetEngine", "observation", "evidence", "proposedChange", "expectedImpact", "confidenceLevel", "dataPointsCount", "status", "impactBefore", "impactAfter", "appliedAt", "createdAt", "updatedAt"]
+    },
+    "PromptVersion": {
+      "title": "PromptVersion",
+      "description": "Versioned prompt text for each Gemini engine with rollback support.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "engine": { "type": "string", "maxLength": 60 },
+        "version": { "type": "string", "maxLength": 40 },
+        "text": { "type": "string", "maxLength": 12000 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "engine", "version", "text", "reason", "active", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Single-student application settings, curriculum list, and model config.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nationalExamDate": { "type": "string", "maxLength": 40 },
+        "masteryThreshold": { "type": "number" },
+        "minPracticeAttempts": { "type": "integer" },
+        "timeFactor": { "type": "number" },
+        "models": { "type": "object" },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "dailyGoalMinutes": { "type": "integer" },
+        "ignoredRealResultPrompts": { "type": "integer" },
+        "notificationsPrefs": { "type": "object" },
+        "curriculumSubjects": { "type": "array", "description": "User-defined subjects and official lessons (max 15)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nationalExamDate", "masteryThreshold", "minPracticeAttempts", "timeFactor", "models", "theme", "dailyGoalMinutes", "ignoredRealResultPrompts", "notificationsPrefs", "curriculumSubjects", "createdAt", "updatedAt"]
+    },
+    "ApiLog": {
+      "title": "ApiLog",
+      "description": "Per-call Gemini API usage and quality telemetry log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "engine": { "type": "string", "maxLength": 60 },
+        "model": { "type": "string", "maxLength": 80 },
+        "promptVersion": { "type": "string", "maxLength": 40 },
+        "engineVersion": { "type": "string", "maxLength": 40 },
+        "durationMs": { "type": "integer" },
+        "success": { "type": "boolean" },
+        "cached": { "type": "boolean" },
+        "inputSize": { "type": "integer" },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "engine", "model", "promptVersion", "engineVersion", "durationMs", "success", "cached", "inputSize", "errorMessage", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile indexed by auth UID."
+    },
+    "/files/{fileId}": {
+      "schema": { "$ref": "#/entities/FileRecord" },
+      "description": "Uploaded files metadata and page references."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Official curriculum lessons and 8-stage pipeline statuses."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "National exams, class assignments, and exercise sets."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Verbatim extracted questions with source metadata."
+    },
+    "/solutions/{solutionId}": {
+      "schema": { "$ref": "#/entities/Solution" },
+      "description": "Official grading solutions linked to questions."
+    },
+    "/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/Analysis" },
+      "description": "Engine 2, 3, and 4 structured JSON reports."
+    },
+    "/lessonMaps/{mapId}": {
+      "schema": { "$ref": "#/entities/LessonMap" },
+      "description": "Versioned 4-layer lesson maps for Stage 5."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Practice, blind test, and error review attempts."
+    },
+    "/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/Progress" },
+      "description": "Calculated mastery and next review schedule per lesson."
+    },
+    "/realResults/{resultId}": {
+      "schema": { "$ref": "#/entities/RealResult" },
+      "description": "Real exam scores entered via the calibration gate."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Student ratings on analysis quality."
+    },
+    "/evolutionProposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/EvolutionProposal" },
+      "description": "Controlled self-evolution proposals awaiting approval."
+    },
+    "/promptVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/PromptVersion" },
+      "description": "Prompt history per engine with rollback state."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Single-student application settings and curriculum."
+    },
+    "/apiLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ApiLog" },
+      "description": "Gemini API call telemetry for quota tracking."
+    }
+  }
+}
